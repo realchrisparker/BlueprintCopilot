@@ -1,6 +1,6 @@
 # Blueprint Forge
 
-**Created by God's Studio**
+**Created by Parker Press**
 Unreal Engine 5.7 — Editor Plugin
 
 ---

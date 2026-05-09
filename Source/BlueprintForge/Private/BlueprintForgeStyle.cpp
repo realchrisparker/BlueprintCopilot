@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright 2026 Parker Press. All Rights Reserved.
 
 #include "BlueprintForgeStyle.h"
 #include "BlueprintForge.h"

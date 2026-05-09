@@ -1,4 +1,4 @@
-// Copyright God's Studio. All Rights Reserved.
+// Copyright 2026 Parker Press. All Rights Reserved.
 
 #include "BFHISMConsolidator.h"
 
