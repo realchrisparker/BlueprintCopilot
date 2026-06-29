@@ -130,6 +130,22 @@ static void BuildRigHierarchy(UControlRigBlueprint* RigBlueprint, USkeleton* Ske
 	// ------------------------------------------------------------------
 	const UAutoRigSettings* AutoRigSettings = UAutoRigSettings::Get();
 
+	// Accumulate global-space ref pose (parent * local) so we can compute
+	// each control's OffsetTransform relative to its parent CONTROL's bone,
+	// not just its direct skeleton parent. Without this, controls whose
+	// parent control skips ancestor bones (e.g. clavicle → body_offset_ctrl
+	// over the entire spine) are placed at the local pose only, landing them
+	// near the origin instead of their actual world position.
+	TArray<FTransform> GlobalPose;
+	GlobalPose.SetNum(BoneCount);
+	for (int32 i = 0; i < BoneCount; i++)
+	{
+		const int32 ParentIdx = RefSkel.GetParentIndex(i);
+		GlobalPose[i] = (ParentIdx >= 0)
+			? GlobalPose[ParentIdx] * RefPose[i]
+			: RefPose[i];
+	}
+
 	// bone index → the control key we created for that bone
 	TMap<int32, FRigElementKey> BoneIndexToCtrlKey;
 
@@ -172,24 +188,34 @@ static void BuildRigHierarchy(UControlRigBlueprint* RigBlueprint, USkeleton* Ske
 		ControlSettings.ShapeColor    = ShapeColor;
 
 		// Walk up the bone ancestry to find the nearest ancestor that has
-		// an FK control. If none, root at body_offset_ctrl.
-		FRigElementKey ParentCtrlKey = BodyOffsetCtrlKey;
-		int32 AncestorIdx = RefSkel.GetParentIndex(i);
+		// an FK control. Track its bone index so we can compute the correct
+		// offset transform.
+		FRigElementKey ParentCtrlKey      = BodyOffsetCtrlKey;
+		int32          ParentCtrlBoneIdx  = INDEX_NONE; // INDEX_NONE = body_offset_ctrl (at identity)
+		int32          AncestorIdx        = RefSkel.GetParentIndex(i);
 		while (AncestorIdx >= 0)
 		{
-			if (const FRigElementKey* Found = BoneIndexToCtrlKey.Find(AncestorIdx))
+			if (BoneIndexToCtrlKey.Contains(AncestorIdx))
 			{
-				ParentCtrlKey = *Found;
+				ParentCtrlKey     = BoneIndexToCtrlKey[AncestorIdx];
+				ParentCtrlBoneIdx = AncestorIdx;
 				break;
 			}
 			AncestorIdx = RefSkel.GetParentIndex(AncestorIdx);
 		}
 
-		// Offset transform = ref-pose local transform — positions the control
-		// at the same location as its bone in the reference pose.
+		// OffsetTransform = bone's world pose relative to the parent control's
+		// bone world pose. When the parent control IS the direct skeleton parent
+		// this equals LocalPose[i]. When ancestor bones are skipped this
+		// correctly bridges the gap so the control lands at its world position.
+		const FTransform ParentCtrlGlobalPose = (ParentCtrlBoneIdx != INDEX_NONE)
+			? GlobalPose[ParentCtrlBoneIdx]
+			: FTransform::Identity;
+		const FTransform OffsetTransform = GlobalPose[i].GetRelativeTransform(ParentCtrlGlobalPose);
+
 		Controller->AddControl(CtrlName, ParentCtrlKey, ControlSettings,
 			FRigControlValue::Make(FEulerTransform::Identity),
-			RefPose[i], ShapeTransform, false);
+			OffsetTransform, ShapeTransform, false);
 
 		BoneIndexToCtrlKey.Add(i, FRigElementKey(CtrlName, ERigElementType::Control));
 	}
