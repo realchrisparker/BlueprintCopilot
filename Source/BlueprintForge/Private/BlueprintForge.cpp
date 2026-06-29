@@ -5,6 +5,7 @@
 #include "BlueprintForgeCommands.h"
 #include "BFStaticMeshConsolidator.h"
 #include "BFHISMConsolidator.h"
+#include "BFControlRigExtension.h"
 #include "Misc/MessageDialog.h"
 #include "ToolMenus.h"
 
@@ -34,6 +35,8 @@ void FBlueprintForgeModule::StartupModule()
 		FCanExecuteAction::CreateStatic(&FBFHISMConsolidator::CanExecute));
 
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FBlueprintForgeModule::RegisterMenus));
+
+	FBFControlRigExtension::Register();
 }
 
 void FBlueprintForgeModule::ShutdownModule()
@@ -48,6 +51,8 @@ void FBlueprintForgeModule::ShutdownModule()
 	FBlueprintForgeStyle::Shutdown();
 
 	FBlueprintForgeCommands::Unregister();
+
+	FBFControlRigExtension::Unregister();
 }
 
 void FBlueprintForgeModule::RegisterMenus()

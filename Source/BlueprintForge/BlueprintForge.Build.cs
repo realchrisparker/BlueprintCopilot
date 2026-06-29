@@ -35,6 +35,7 @@ public class BlueprintForge : ModuleRules
 			new string[]
 			{
 				"Projects",
+				"DeveloperSettings",
 				"InputCore",
 				"EditorFramework",
 				"UnrealEd",
@@ -50,6 +51,14 @@ public class BlueprintForge : ModuleRules
 				"Kismet",
 				"KismetCompiler",
 				"AssetTools",
+				"AssetRegistry",
+				"ContentBrowserData",
+				"AnimationCore",
+				"ControlRig",
+				"ControlRigDeveloper",
+				"ControlRigEditor",
+				"RigVM",
+				"RigVMDeveloper",
 				// ... add private dependencies that you statically link with here ...
 			}
 			);

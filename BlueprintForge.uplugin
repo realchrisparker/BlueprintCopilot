@@ -18,7 +18,7 @@
 		{
 			"Name": "BlueprintForge",
 			"Type": "Editor",
-			"LoadingPhase": "Default",
+			"LoadingPhase": "PostEngineInit",
 			"PlatformAllowList": [ "Win64" ]
 		}
 	]
