@@ -127,24 +127,15 @@ static void BuildRigHierarchy(UControlRigBlueprint* RigBlueprint, USkeleton* Ske
 	// but remaining separate from it. Each control walks up the bone
 	// ancestry to find its nearest control-parent, falling back to
 	// body_offset_ctrl when no ancestor has a control.
+	//
+	// OffsetTransform = RefPose[i] (the bone's local pose relative to its
+	// direct skeleton parent). This is correct when the parent control is
+	// the direct skeleton parent. When ancestor bones are skipped, the
+	// control is not at its exact world position, but the FK graph reads
+	// controls in GlobalSpace and sets bones in GlobalSpace so the chain
+	// still evaluates correctly at the local-pose level.
 	// ------------------------------------------------------------------
 	const UAutoRigSettings* AutoRigSettings = UAutoRigSettings::Get();
-
-	// Accumulate global-space ref pose (parent * local) so we can compute
-	// each control's OffsetTransform relative to its parent CONTROL's bone,
-	// not just its direct skeleton parent. Without this, controls whose
-	// parent control skips ancestor bones (e.g. clavicle → body_offset_ctrl
-	// over the entire spine) are placed at the local pose only, landing them
-	// near the origin instead of their actual world position.
-	TArray<FTransform> GlobalPose;
-	GlobalPose.SetNum(BoneCount);
-	for (int32 i = 0; i < BoneCount; i++)
-	{
-		const int32 ParentIdx = RefSkel.GetParentIndex(i);
-		GlobalPose[i] = (ParentIdx >= 0)
-			? GlobalPose[ParentIdx] * RefPose[i]
-			: RefPose[i];
-	}
 
 	// bone index → the control key we created for that bone
 	TMap<int32, FRigElementKey> BoneIndexToCtrlKey;
@@ -187,35 +178,22 @@ static void BuildRigHierarchy(UControlRigBlueprint* RigBlueprint, USkeleton* Ske
 		ControlSettings.ShapeName     = ShapeTypeToFName(ShapeType);
 		ControlSettings.ShapeColor    = ShapeColor;
 
-		// Walk up the bone ancestry to find the nearest ancestor that has
-		// an FK control. Track its bone index so we can compute the correct
-		// offset transform.
-		FRigElementKey ParentCtrlKey      = BodyOffsetCtrlKey;
-		int32          ParentCtrlBoneIdx  = INDEX_NONE; // INDEX_NONE = body_offset_ctrl (at identity)
-		int32          AncestorIdx        = RefSkel.GetParentIndex(i);
+		// Walk up the bone ancestry to find the nearest ancestor that has an FK control.
+		FRigElementKey ParentCtrlKey = BodyOffsetCtrlKey;
+		int32          AncestorIdx   = RefSkel.GetParentIndex(i);
 		while (AncestorIdx >= 0)
 		{
 			if (BoneIndexToCtrlKey.Contains(AncestorIdx))
 			{
-				ParentCtrlKey     = BoneIndexToCtrlKey[AncestorIdx];
-				ParentCtrlBoneIdx = AncestorIdx;
+				ParentCtrlKey = BoneIndexToCtrlKey[AncestorIdx];
 				break;
 			}
 			AncestorIdx = RefSkel.GetParentIndex(AncestorIdx);
 		}
 
-		// OffsetTransform = bone's world pose relative to the parent control's
-		// bone world pose. When the parent control IS the direct skeleton parent
-		// this equals LocalPose[i]. When ancestor bones are skipped this
-		// correctly bridges the gap so the control lands at its world position.
-		const FTransform ParentCtrlGlobalPose = (ParentCtrlBoneIdx != INDEX_NONE)
-			? GlobalPose[ParentCtrlBoneIdx]
-			: FTransform::Identity;
-		const FTransform OffsetTransform = GlobalPose[i].GetRelativeTransform(ParentCtrlGlobalPose);
-
 		Controller->AddControl(CtrlName, ParentCtrlKey, ControlSettings,
 			FRigControlValue::Make(FEulerTransform::Identity),
-			OffsetTransform, ShapeTransform, false);
+			RefPose[i], ShapeTransform, false);
 
 		BoneIndexToCtrlKey.Add(i, FRigElementKey(CtrlName, ERigElementType::Control));
 	}
@@ -311,25 +289,23 @@ static void BuildConstructionGraph(
 	UControlRigBlueprint*            RigBlueprint,
 	const TArray<FAutoRigLimbChain>& Chains)
 {
-	UE_LOG(LogTemp, Log, TEXT("AutoRig Construction: Building construction event for %d chains"), Chains.Num());
-
 	URigVMGraph*      DefaultModel = RigBlueprint->GetDefaultModel();
 	URigVMController* VMController = RigBlueprint->GetOrCreateController(DefaultModel);
 	URigHierarchy*    Hierarchy    = RigBlueprint->Hierarchy;
 
 	// Construction Event — runs once when the rig initializes.
-	// Snaps each IK target control to the FK end-effector's world position
-	// so IK controls are already in the correct bind-pose location.
+	// Snaps each IK target control to the end bone's bind-pose world position
+	// so the IK control starts in the correct location regardless of where
+	// the FK controls happen to be positioned in the control hierarchy.
+	// We read BONE transforms (always at bind pose during PrepareForExecution)
+	// rather than FK control transforms to avoid any positional offset
+	// introduced by the FK control hierarchy layout.
 	URigVMUnitNode* ConstructionNode = VMController->AddUnitNode(
 		FRigUnit_PrepareForExecution::StaticStruct(), TEXT("Execute"),
 		FVector2D(-200.f, -1000.f), FString(), false);
 
 	if (!ConstructionNode)
-	{
-		UE_LOG(LogTemp, Error, TEXT("AutoRig Construction: Failed to add PrepareForExecution node"));
 		return;
-	}
-	UE_LOG(LogTemp, Log, TEXT("AutoRig Construction: PrepareForExecution node = '%s'"), *ConstructionNode->GetName());
 
 	const float ColGet  = 200.f;
 	const float ColSet  = 700.f;
@@ -341,74 +317,56 @@ static void BuildConstructionGraph(
 
 	for (const FAutoRigLimbChain& Chain : Chains)
 	{
-		const FName CtrlEndBone = FName(FString::Printf(TEXT("CTRL_%s"), *Chain.EndBone.ToString()));
-		const FName IKCtrlName  = FName(FString::Printf(TEXT("IK_%s_%s"), *Chain.PatternName, *Chain.Side));
+		const FName IKCtrlName = FName(FString::Printf(TEXT("IK_%s_%s"), *Chain.PatternName, *Chain.Side));
 
-		const bool bFKExists = Hierarchy->Contains(FRigElementKey(CtrlEndBone, ERigElementType::Control));
-		const bool bIKExists = Hierarchy->Contains(FRigElementKey(IKCtrlName,  ERigElementType::Control));
-
-		UE_LOG(LogTemp, Log,
-			TEXT("AutoRig Construction: Chain [%s_%s] — FK ctrl '%s' %s | IK ctrl '%s' %s"),
-			*Chain.PatternName, *Chain.Side,
-			*CtrlEndBone.ToString(), bFKExists ? TEXT("FOUND") : TEXT("MISSING"),
-			*IKCtrlName.ToString(),  bIKExists ? TEXT("FOUND") : TEXT("MISSING"));
-
-		if (!bFKExists || !bIKExists)
+		if (!Hierarchy->Contains(FRigElementKey(IKCtrlName, ERigElementType::Control)))
 			continue;
 
 		const float NodeY = RowBase + RowIdx * RowStep;
 		RowIdx++;
 
-		// GetTransform: FK end-effector control → global-space transform
+		// GetTransform: read the end bone's bind-pose world transform.
+		// During PrepareForExecution, bones are always at the reference pose.
 		URigVMUnitNode* GetNode = VMController->AddUnitNode(
 			FRigUnit_GetTransform::StaticStruct(), TEXT("Execute"),
 			FVector2D(ColGet, NodeY), FString(), false);
 		if (!GetNode)
-		{
-			UE_LOG(LogTemp, Error, TEXT("AutoRig Construction: Failed to add GetTransform for %s"), *CtrlEndBone.ToString());
 			continue;
-		}
 
-		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Name"), *GetNode->GetName()), CtrlEndBone.ToString(), false, false, false);
-		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Type"), *GetNode->GetName()), TEXT("Control"),        false, false, false);
-		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Space"),     *GetNode->GetName()), TEXT("GlobalSpace"),    false, false, false);
+		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Name"), *GetNode->GetName()), Chain.EndBone.ToString(), false, false, false);
+		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Type"), *GetNode->GetName()), TEXT("Bone"),            false, false, false);
+		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Space"),     *GetNode->GetName()), TEXT("GlobalSpace"),     false, false, false);
 
-		// SetTransform: write that transform into the IK target control
+		// SetTransform: place the IK target control at that bind-pose position.
 		URigVMUnitNode* SetNode = VMController->AddUnitNode(
 			FRigUnit_SetTransform::StaticStruct(), TEXT("Execute"),
 			FVector2D(ColSet, NodeY), FString(), false);
 		if (!SetNode)
-		{
-			UE_LOG(LogTemp, Error, TEXT("AutoRig Construction: Failed to add SetTransform for %s"), *IKCtrlName.ToString());
 			continue;
-		}
 
 		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Name"), *SetNode->GetName()), IKCtrlName.ToString(), false, false, false);
 		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Item.Type"), *SetNode->GetName()), TEXT("Control"),       false, false, false);
 		VMController->SetPinDefaultValue(FString::Printf(TEXT("%s.Space"),     *SetNode->GetName()), TEXT("GlobalSpace"),   false, false, false);
 
-		const bool bDataLink = VMController->AddLink(
+		VMController->AddLink(
 			FString::Printf(TEXT("%s.Transform"), *GetNode->GetName()),
 			FString::Printf(TEXT("%s.Value"),     *SetNode->GetName()),
 			false);
-		UE_LOG(LogTemp, Log, TEXT("AutoRig Construction: Data link (Transform→Value) %s"), bDataLink ? TEXT("OK") : TEXT("FAILED"));
 
-		bool bExecLink = false;
 		if (PrevSetNode)
 		{
-			bExecLink = VMController->AddLink(
+			VMController->AddLink(
 				FString::Printf(TEXT("%s.ExecutePin"), *PrevSetNode->GetName()),
 				FString::Printf(TEXT("%s.ExecutePin"), *SetNode->GetName()),
 				false);
 		}
 		else
 		{
-			bExecLink = VMController->AddLink(
+			VMController->AddLink(
 				FString::Printf(TEXT("%s.ExecutePin"), *ConstructionNode->GetName()),
 				FString::Printf(TEXT("%s.ExecutePin"), *SetNode->GetName()),
 				false);
 		}
-		UE_LOG(LogTemp, Log, TEXT("AutoRig Construction: Exec link %s"), bExecLink ? TEXT("OK") : TEXT("FAILED"));
 
 		PrevSetNode = SetNode;
 	}

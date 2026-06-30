@@ -16,19 +16,31 @@ FVector FAutoRigIKBuilder::ComputePolePosition(
 	const FVector B = MiddleGlobal.GetLocation();
 	const FVector C = EndGlobal.GetLocation();
 
-	// Project the elbow (B) onto the upper-to-end axis, then offset outward
-	// by the perpendicular component — places the pole visually in front of the joint
+	// Project the middle bone (elbow/knee) onto the upper-to-end axis,
+	// then offset outward by the perpendicular component.
 	const FVector AC        = (C - A).GetSafeNormal();
 	const FVector Projected = A + AC * FVector::DotProduct(B - A, AC);
-	const FVector Perp      = (B - Projected).GetSafeNormal();
+	FVector       Perp      = (B - Projected).GetSafeNormal();
+
+	// Fallback for nearly-straight limbs: the elbow/knee is almost exactly on
+	// the bone axis, making the perpendicular degenerate. When that happens the
+	// IK solver gets an on-axis pole and picks an arbitrary bend direction.
+	// Cross the arm axis with world-Z (or world-X when the arm is vertical)
+	// to guarantee a useful, consistent bend direction.
+	if (Perp.IsNearlyZero())
+	{
+		Perp = FVector::CrossProduct(AC, FVector::UpVector).GetSafeNormal();
+		if (Perp.IsNearlyZero())
+			Perp = FVector::CrossProduct(AC, FVector::ForwardVector).GetSafeNormal();
+	}
 
 	return Projected + Perp * (FVector::Dist(A, C) * 0.5f);
 }
 
 void FAutoRigIKBuilder::Build(
-	UControlRigBlueprint*            RigBlueprint,
-	USkeleton*                       Skeleton,
-	const TArray<FAutoRigLimbChain>& Chains)
+	UControlRigBlueprint*      RigBlueprint,
+	USkeleton*                 Skeleton,
+	TArray<FAutoRigLimbChain>& Chains)
 {
 	check(RigBlueprint);
 	check(Skeleton);
@@ -60,7 +72,7 @@ void FAutoRigIKBuilder::Build(
 	const FLinearColor RightColor (1.f,  0.4f, 0.f,  1.f);  // orange
 	const FLinearColor CenterColor(1.f,  0.9f, 0.f,  1.f);  // yellow
 
-	for (const FAutoRigLimbChain& Chain : Chains)
+	for (FAutoRigLimbChain& Chain : Chains)
 	{
 		const int32 UpperIdx  = RefSkel.FindBoneIndex(Chain.UpperBone);
 		const int32 MiddleIdx = RefSkel.FindBoneIndex(Chain.MiddleBone);
@@ -72,6 +84,14 @@ void FAutoRigIKBuilder::Build(
 				*Chain.PatternName, *Chain.Side);
 			continue;
 		}
+
+		const FVector Upper_W  = GlobalPose[UpperIdx].GetLocation();
+		const FVector Middle_W = GlobalPose[MiddleIdx].GetLocation();
+		const FVector End_W    = GlobalPose[EndIdx].GetLocation();
+
+		// Bone lengths from bind-pose world positions.
+		Chain.LengthA = FVector::Dist(Upper_W, Middle_W);
+		Chain.LengthB = FVector::Dist(Middle_W, End_W);
 
 		const FLinearColor ChainColor = (Chain.Side == TEXT("L")) ? LeftColor
 		                              : (Chain.Side == TEXT("R")) ? RightColor

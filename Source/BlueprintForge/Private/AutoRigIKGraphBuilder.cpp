@@ -116,6 +116,27 @@ void FAutoRigIKGraphBuilder::Build(
 			FString::Printf(TEXT("%s.PoleVectorKind"), *IKNode->GetName()),
 			TEXT("Location"), false, false, false);
 
+		// SecondaryAxisWeight = 0 prevents SolveBasicTwoBoneIK from applying a
+		// secondary roll correction to both BoneA and BoneB. With the default
+		// SecondaryAxis (0,1,0), that correction rotates the shoulder's local Y
+		// toward the elbow-midpoint vector — a potentially large wrong rotation
+		// when the Mannequin's shoulder Y does not naturally face that direction.
+		// Disabling it leaves both bones with only the primary (bone-direction)
+		// rotation, which is near-identity in the default A-pose.
+		VMController->SetPinDefaultValue(
+			FString::Printf(TEXT("%s.SecondaryAxisWeight"), *IKNode->GetName()),
+			TEXT("0.000000"), false, false, false);
+
+		// Explicit bone lengths from the bind pose — avoids the auto-compute path
+		// in TwoBoneIKSimplePerItem that can produce wrong results when accumulated
+		// bone scale ratios differ between the initial and current transforms.
+		VMController->SetPinDefaultValue(
+			FString::Printf(TEXT("%s.ItemALength"), *IKNode->GetName()),
+			FString::Printf(TEXT("%f"), Chain.LengthA), false, false, false);
+		VMController->SetPinDefaultValue(
+			FString::Printf(TEXT("%s.ItemBLength"), *IKNode->GetName()),
+			FString::Printf(TEXT("%f"), Chain.LengthB), false, false, false);
+
 		// Propagate so the full limb (including finger roots) updates
 		VMController->SetPinDefaultValue(
 			FString::Printf(TEXT("%s.bPropagateToChildren"), *IKNode->GetName()),

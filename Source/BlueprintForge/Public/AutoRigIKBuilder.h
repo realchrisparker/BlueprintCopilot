@@ -11,9 +11,9 @@ class FAutoRigIKBuilder
 {
 public:
 	static void Build(
-		UControlRigBlueprint*            RigBlueprint,
-		USkeleton*                       Skeleton,
-		const TArray<FAutoRigLimbChain>& Chains);
+		UControlRigBlueprint*      RigBlueprint,
+		USkeleton*                 Skeleton,
+		TArray<FAutoRigLimbChain>& Chains);
 
 private:
 	static FVector ComputePolePosition(
