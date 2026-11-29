@@ -2,21 +2,14 @@
 
 #pragma once
 
-#include "AssetTypeActions_Base.h"
+#include "CoreMinimal.h"
 
-class USkeleton;
-
-class FBFControlRigAssetTypeActions : public FAssetTypeActions_Base
-{
-public:
-	virtual FText GetName() const override;
-	virtual FColor GetTypeColor() const override;
-	virtual UClass* GetSupportedClass() const override;
-	virtual uint32 GetCategories() override;
-	virtual bool HasActions(const TArray<UObject*>& InObjects) const override { return true; }
-	virtual void GetActions(const TArray<UObject*>& InObjects, FToolMenuSection& Section) override;
-};
-
+/**
+ * Adds "Auto Control Rig" to the Content Browser right-click menu of Skeleton assets.
+ *
+ * It is a plain menu entry (UToolMenus), not Asset Type Actions: registering Asset Type Actions for USkeleton takes over how
+ * skeletons open, and they then open in the Details-only generic asset editor instead of Epic's Skeleton editor.
+ */
 class FBFControlRigExtension
 {
 public:
@@ -24,5 +17,7 @@ public:
 	static void Unregister();
 
 private:
-	static TSharedPtr<FBFControlRigAssetTypeActions> AssetTypeActionsPtr;
+	static void RegisterMenus();
+
+	static FDelegateHandle StartupCallbackHandle;
 };

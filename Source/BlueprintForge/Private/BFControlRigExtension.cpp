@@ -9,7 +9,8 @@
 #include "AutoRigIKGraphBuilder.h"
 
 #include "Animation/Skeleton.h"
-#include "AssetTypeCategories.h"
+#include "ContentBrowserMenuContexts.h"
+#include "ToolMenus.h"
 #include "IAssetTools.h"
 #include "AssetToolsModule.h"
 #include "ControlRigBlueprintLegacy.h"
@@ -33,7 +34,9 @@
 
 #define LOCTEXT_NAMESPACE "FBFControlRigExtension"
 
-TSharedPtr<FBFControlRigAssetTypeActions> FBFControlRigExtension::AssetTypeActionsPtr;
+FDelegateHandle FBFControlRigExtension::StartupCallbackHandle;
+
+static const FName BFControlRigMenuOwner(TEXT("BFControlRigExtension"));
 
 static FName ShapeTypeToFName(EAutoRigControlShape Shape)
 {
@@ -482,56 +485,73 @@ static void ExecuteCreateControlRig(TArray<TWeakObjectPtr<USkeleton>> Skeletons)
 	}
 }
 
-FText FBFControlRigAssetTypeActions::GetName() const
-{
-	return LOCTEXT("AssetTypeName", "Skeleton");
-}
-
-FColor FBFControlRigAssetTypeActions::GetTypeColor() const
-{
-	return FColor(105, 181, 205);
-}
-
-UClass* FBFControlRigAssetTypeActions::GetSupportedClass() const
-{
-	return USkeleton::StaticClass();
-}
-
-uint32 FBFControlRigAssetTypeActions::GetCategories()
-{
-	return EAssetTypeCategories::Animation;
-}
-
-void FBFControlRigAssetTypeActions::GetActions(const TArray<UObject*>& InObjects, FToolMenuSection& Section)
-{
-	TArray<TWeakObjectPtr<USkeleton>> Skeletons = GetTypedWeakObjectPtrs<USkeleton>(InObjects);
-
-	Section.AddMenuEntry(
-		"BFCreateControlRig",
-		LOCTEXT("CreateControlRig", "Auto Control Rig"),
-		LOCTEXT("CreateControlRigTT", "Auto-generate a Control Rig Blueprint from this Skeleton"),
-		FSlateIcon(FBlueprintForgeStyle::GetStyleSetName(), "BlueprintForge.PluginAction"),
-		FUIAction(FExecuteAction::CreateStatic(&ExecuteCreateControlRig, Skeletons))
-	);
-}
-
 void FBFControlRigExtension::Register()
 {
-	IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
-	AssetTypeActionsPtr = MakeShared<FBFControlRigAssetTypeActions>();
-	AssetTools.RegisterAssetTypeActions(AssetTypeActionsPtr.ToSharedRef());
+	StartupCallbackHandle = UToolMenus::RegisterStartupCallback(
+		FSimpleMulticastDelegate::FDelegate::CreateStatic(&FBFControlRigExtension::RegisterMenus));
 }
 
 void FBFControlRigExtension::Unregister()
 {
-	if (AssetTypeActionsPtr.IsValid())
+	if (StartupCallbackHandle.IsValid())
 	{
-		if (FAssetToolsModule* Module = FModuleManager::GetModulePtr<FAssetToolsModule>("AssetTools"))
-		{
-			Module->Get().UnregisterAssetTypeActions(AssetTypeActionsPtr.ToSharedRef());
-		}
-		AssetTypeActionsPtr.Reset();
+		UToolMenus::UnRegisterStartupCallback(StartupCallbackHandle);
+		StartupCallbackHandle.Reset();
 	}
+	UToolMenus::UnregisterOwner(BFControlRigMenuOwner);
+}
+
+void FBFControlRigExtension::RegisterMenus()
+{
+	FToolMenuOwnerScoped OwnerScoped(BFControlRigMenuOwner);
+
+	UToolMenu* Menu = UToolMenus::Get()->ExtendMenu("ContentBrowser.AssetContextMenu.Skeleton");
+	if (!Menu)
+	{
+		return;
+	}
+
+	FToolMenuSection& Section = Menu->FindOrAddSection("GetAssetActions");
+	Section.AddDynamicEntry("BFCreateControlRig", FNewToolMenuSectionDelegate::CreateLambda([](FToolMenuSection& InSection)
+	{
+		const UContentBrowserAssetContextMenuContext* Context = InSection.FindContext<UContentBrowserAssetContextMenuContext>();
+		if (!Context)
+		{
+			return;
+		}
+
+		// Keep paths, not objects: the assets are loaded only when the entry is clicked.
+		TArray<FSoftObjectPath> SkeletonPaths;
+		for (const FAssetData& Asset : Context->SelectedAssets)
+		{
+			if (Asset.IsInstanceOf(USkeleton::StaticClass()))
+			{
+				SkeletonPaths.Add(Asset.GetSoftObjectPath());
+			}
+		}
+		if (SkeletonPaths.IsEmpty())
+		{
+			return;
+		}
+
+		InSection.AddMenuEntry(
+			"BFCreateControlRig",
+			LOCTEXT("CreateControlRig", "Auto Control Rig"),
+			LOCTEXT("CreateControlRigTT", "Auto-generate a Control Rig Blueprint from this Skeleton"),
+			FSlateIcon(FBlueprintForgeStyle::GetStyleSetName(), "BlueprintForge.PluginAction"),
+			FUIAction(FExecuteAction::CreateLambda([SkeletonPaths]()
+			{
+				TArray<TWeakObjectPtr<USkeleton>> Skeletons;
+				for (const FSoftObjectPath& Path : SkeletonPaths)
+				{
+					if (USkeleton* Skeleton = Cast<USkeleton>(Path.TryLoad()))
+					{
+						Skeletons.Add(Skeleton);
+					}
+				}
+				ExecuteCreateControlRig(Skeletons);
+			})));
+	}));
 }
 
 #undef LOCTEXT_NAMESPACE
