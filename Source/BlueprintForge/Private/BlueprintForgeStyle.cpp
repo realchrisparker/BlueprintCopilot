@@ -45,6 +45,7 @@ TSharedRef< FSlateStyleSet > FBlueprintForgeStyle::Create()
 
 	Style->Set("BlueprintForge.PluginAction",          new IMAGE_BRUSH_SVG(TEXT("copilot"), Icon20x20));
 	Style->Set("BlueprintForge.OptimizedPluginAction", new IMAGE_BRUSH_SVG(TEXT("copilot"), Icon20x20));
+	Style->Set("BlueprintForge.AutoArrangeNodes",      new IMAGE_BRUSH_SVG(TEXT("copilot"), Icon20x20));
 	return Style;
 }
 

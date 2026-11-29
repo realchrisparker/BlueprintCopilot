@@ -6,6 +6,7 @@
 #include "BFStaticMeshConsolidator.h"
 #include "BFHISMConsolidator.h"
 #include "BFControlRigExtension.h"
+#include "BFGraphAutoLayout.h"
 #include "Misc/MessageDialog.h"
 #include "ToolMenus.h"
 
@@ -37,6 +38,8 @@ void FBlueprintForgeModule::StartupModule()
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FBlueprintForgeModule::RegisterMenus));
 
 	FBFControlRigExtension::Register();
+
+	FBFGraphAutoLayout::Register();
 }
 
 void FBlueprintForgeModule::ShutdownModule()
@@ -53,6 +56,8 @@ void FBlueprintForgeModule::ShutdownModule()
 	FBlueprintForgeCommands::Unregister();
 
 	FBFControlRigExtension::Unregister();
+
+	FBFGraphAutoLayout::Unregister();
 }
 
 void FBlueprintForgeModule::RegisterMenus()
@@ -77,6 +82,8 @@ void FBlueprintForgeModule::RegisterMenus()
 			Section.AddMenuEntryWithCommandList(FBlueprintForgeCommands::Get().OptimizedPluginAction, PluginCommands);
 		}
 	}
+
+	FBFGraphAutoLayout::RegisterMenus();
 }
 
 #undef LOCTEXT_NAMESPACE
