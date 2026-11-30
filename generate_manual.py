@@ -1,4 +1,4 @@
-"""Generate BlueprintCopilot PDF user manual from README.md."""
+"""Generate the Blueprint Forge PDF user manual from README.md."""
 
 import os
 from reportlab.lib.pagesizes import A4
@@ -11,7 +11,7 @@ from reportlab.platypus import (
 )
 from reportlab.lib.enums import TA_LEFT, TA_CENTER
 
-OUTPUT = os.path.join(os.path.dirname(__file__), "BlueprintCopilot_UserManual.pdf")
+OUTPUT = os.path.join(os.path.dirname(__file__), "BlueprintForge_UserManual.pdf")
 README = os.path.join(os.path.dirname(__file__), "README.md")
 
 # ── Colour palette ────────────────────────────────────────────────────────────
@@ -213,8 +213,8 @@ def build_pdf():
         rightMargin=2.2 * cm,
         topMargin=2.0 * cm,
         bottomMargin=2.0 * cm,
-        title="Blueprint Copilot – User Manual",
-        author="God's Studio",
+        title="Blueprint Forge – User Manual",
+        author="Parker Press",
     )
 
     story = parse_readme(README)

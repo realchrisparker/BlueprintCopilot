@@ -1,13 +1,15 @@
 # Blueprint Forge
 
 **Created by Parker Press**
-Unreal Engine 5.7 — Editor Plugin
+Unreal Engine 5.8 — Editor Plugin — Version 1.1
 
 ---
 
 ## Overview
 
 Blueprint Forge is an Unreal Engine editor plugin that automates the conversion of selected Static Mesh Actors and Decal Actors in the Level Editor into reusable Blueprint assets. It eliminates the manual work of setting up Blueprint component hierarchies by building them directly from your level selection — with an optional optimization pass that uses Hierarchical Instanced Static Mesh components to reduce draw calls.
+
+It also adds **Auto Arrange** to the Blueprint editor: one click (or Shift+Q) lays out a cluttered graph so the execution flow reads left to right.
 
 ---
 
@@ -35,11 +37,21 @@ The same workflow as above, but with an additional draw-call optimization pass f
 ### Context Menu Integration
 Both commands appear in the **right-click context menu** of the Level Editor viewport under a **Blueprint Forge** section, and are also available under **Tools > Blueprint Forge** in the main menu bar. The commands are enabled when at least one `AStaticMeshActor` or `ADecalActor` is selected.
 
+### Auto Arrange (Blueprint graphs)
+Tidies the nodes of a Blueprint graph (Event Graph, functions, macros) in one step.
+
+- Arranges the selected nodes, or the whole graph when fewer than two nodes are selected. Selecting a comment box selects the nodes inside it.
+- Nodes are placed in columns that follow the execution wires from left to right, with data nodes next to the nodes that use them and connected pins lined up to keep wires straight.
+- Separate groups of connected nodes are stacked one under another; nodes with no connections are packed in rows below them.
+- Comment boxes are resized to fit their nodes again. A comment box is left where it was when only some of its nodes were arranged, or when its new size would cover other nodes.
+- The whole arrangement is a single undo step (Ctrl+Z).
+- Available from the **Auto Arrange** button on the Blueprint editor toolbar, **Auto Arrange Nodes** in a node's right-click menu (under **Blueprint Forge**), or **Shift+Q**.
+
 ---
 
 ## Requirements
 
-- Unreal Engine 5.7 or later
+- Unreal Engine 5.8 (this release)
 - A C++ project (the plugin must be compiled alongside your project)
 
 ---
@@ -98,6 +110,13 @@ If the plugin does not load automatically, open the editor, go to **Edit > Plugi
 4. In the Content Browser save dialog, choose a destination folder and asset name, then click **Save**.
 5. The Blueprint is created and compiled. A toast notification confirms success and shows the mesh and decal counts.
 6. Use **File > Save All** to persist the new asset to disk.
+
+To arrange a Blueprint graph:
+
+1. Open a Blueprint and go to the graph you want to tidy.
+2. Optionally select the nodes (or a comment box) to arrange; with nothing selected the whole graph is arranged.
+3. Click **Auto Arrange** on the toolbar, or press **Shift+Q**, or right-click a node and choose **Auto Arrange Nodes**.
+4. Press **Ctrl+Z** to go back if you don't like the result.
 
 ---
 

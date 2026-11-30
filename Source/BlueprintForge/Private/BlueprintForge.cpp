@@ -10,6 +10,12 @@
 #include "Misc/MessageDialog.h"
 #include "ToolMenus.h"
 
+// Auto Control Rig (Skeleton right-click menu) is not finished: its IK distorts the character. It is left out of releases until it
+// works; set this to 1 to show the menu entry while working on it.
+#ifndef BF_WITH_AUTO_CONTROL_RIG
+#define BF_WITH_AUTO_CONTROL_RIG 0
+#endif
+
 static const FName BlueprintForgeTabName("BlueprintForge");
 
 #define LOCTEXT_NAMESPACE "FBlueprintForgeModule"
@@ -37,7 +43,9 @@ void FBlueprintForgeModule::StartupModule()
 
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FBlueprintForgeModule::RegisterMenus));
 
+#if BF_WITH_AUTO_CONTROL_RIG
 	FBFControlRigExtension::Register();
+#endif
 
 	FBFGraphAutoLayout::Register();
 }

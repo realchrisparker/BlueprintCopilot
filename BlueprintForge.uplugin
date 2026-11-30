@@ -1,11 +1,12 @@
 {
 	"FileVersion": 3,
-	"Version": 1,
-	"VersionName": "1.0",
+	"Version": 2,
+	"VersionName": "1.1",
+	"EngineVersion": "5.8.0",
 	"FriendlyName": "Blueprint Forge",
-	"Description": "Turn any group of level actors into a reusable Blueprint in seconds, no manual wiring required.",
+	"Description": "Turn any group of level actors into a reusable Blueprint in seconds, no manual wiring required. Auto Arrange tidies Blueprint graphs in one click.",
 	"Category": "Engine Tools",
-	"CreatedBy": "God's Studio",
+	"CreatedBy": "Parker Press",
 	"CreatedByURL": "",
 	"DocsURL": "",
 	"MarketplaceURL": "",
@@ -20,6 +21,16 @@
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit",
 			"PlatformAllowList": [ "Win64" ]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ControlRig",
+			"Enabled": true
+		},
+		{
+			"Name": "RigVM",
+			"Enabled": true
 		}
 	]
 }
