@@ -1,4 +1,4 @@
-// Copyright 2026 Parker Press. All Rights Reserved.
+// Copyright (c) 2026 Parker Press. MIT License (see LICENSE).
 
 using UnrealBuildTool;
 
